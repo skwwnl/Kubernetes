@@ -1,0 +1,20 @@
+# 애플리케이션 메트릭 수집을 위한 ServiceMonitor 예시
+# 필요에 따라 네임스페이스, 레이블, 포트 이름을 수정하여 사용하세요.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: sample-app-metrics
+  namespace: aks-foundation
+  labels:
+    app.kubernetes.io/part-of: aks-foundation
+spec:
+  namespaceSelector:
+    matchNames:
+      - default
+  selector:
+    matchLabels:
+      app: sample-app
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      interval: 30s

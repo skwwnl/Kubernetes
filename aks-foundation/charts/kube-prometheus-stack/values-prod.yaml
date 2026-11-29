@@ -1,0 +1,71 @@
+# kube-prometheus-stack PROD 환경 values (HA 및 고성능 스토리지 구성)
+
+prometheus:
+  prometheusSpec:
+    replicas: 2
+    retention: 30d
+    retentionSize: "90GB"
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: managed-csi-premium
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 100Gi
+    podAntiAffinity: soft
+
+alertmanager:
+  alertmanagerSpec:
+    replicas: 2
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 300m
+        memory: 512Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: managed-csi-premium
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+
+grafana:
+  # SQLite + RWO(Azure Disk) 사용 시 Multi-Attach 방지를 위해 replicas: 1 + Recreate 사용
+  # HA(replicas >= 2)가 필요한 경우 외부 PostgreSQL DB 연동 후 persistence.enabled: false 권장
+  replicas: 1
+  deploymentStrategy:
+    type: Recreate
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  persistence:
+    enabled: true
+    storageClassName: managed-csi-premium
+    size: 20Gi
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+    hosts:
+      - grafana.example.com
+    tls:
+      - secretName: grafana-prod-tls
+        hosts:
+          - grafana.example.com

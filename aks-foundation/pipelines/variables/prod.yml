@@ -1,0 +1,9 @@
+# PROD 환경 배포 변수
+# 실제 환경에 맞게 Service Connection, 리소스 그룹, AKS 클러스터 이름을 수정하세요.
+variables:
+  envName: prod
+  azureDevOpsEnvironment: aks-prod
+  azureServiceConnection: sc-azure-aks-prod
+  aksResourceGroup: rg-aks-prod-koreacentral
+  aksClusterName: aks-prod-koreacentral
+  clusterIssuerManifest: manifests/cert-manager/cluster-issuer-prod.yaml

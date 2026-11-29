@@ -1,0 +1,53 @@
+# Helm 차트 템플릿 렌더링 및 YAML 문법 검증 템플릿
+parameters:
+  - name: workingDirectory
+    type: string
+  - name: certManagerChartVersion
+    type: string
+  - name: kubePrometheusStackChartVersion
+    type: string
+
+steps:
+  - task: HelmInstaller@1
+    displayName: "Install Helm"
+    inputs:
+      helmVersionToInstall: "latest"
+
+  - bash: |
+      set -euo pipefail
+      cd "${{ parameters.workingDirectory }}"
+
+      echo "==> Adding Helm repositories..."
+      helm repo add jetstack https://charts.jetstack.io --force-update
+      helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update
+      helm repo update
+
+      for ENV in dev prod; do
+        echo "==> Rendering cert-manager for ${ENV}..."
+        helm template cert-manager jetstack/cert-manager \
+          --version "${{ parameters.certManagerChartVersion }}" \
+          --namespace cert-manager \
+          -f charts/cert-manager/values-common.yaml \
+          -f "charts/cert-manager/values-${ENV}.yaml" \
+          > "/tmp/cert-manager-${ENV}.yaml"
+
+        echo "==> Rendering kube-prometheus-stack for ${ENV}..."
+        helm template kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+          --version "${{ parameters.kubePrometheusStackChartVersion }}" \
+          --namespace aks-foundation \
+          -f charts/kube-prometheus-stack/values-common.yaml \
+          -f "charts/kube-prometheus-stack/values-${ENV}.yaml" \
+          --set grafana.adminPassword="validation-placeholder" \
+          > "/tmp/kube-prometheus-stack-${ENV}.yaml"
+      done
+
+      echo "==> Validating YAML syntax across manifests and charts..."
+      python3 -c '
+      import glob, sys, yaml
+      files = glob.glob("charts/**/*.yaml", recursive=True) + glob.glob("manifests/**/*.yaml", recursive=True)
+      for f in sorted(files):
+          with open(f, "r", encoding="utf-8") as fh:
+              list(yaml.safe_load_all(fh))
+          print(f"OK: {f}")
+      '
+    displayName: "Render Helm charts & validate YAML"

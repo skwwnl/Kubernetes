@@ -1,0 +1,94 @@
+# Azure DevOps 멀티 스테이지 파이프라인 (GitHub -> AKS)
+# Azure DevOps에서 새 파이프라인 생성 시 이 파일 경로(aks-foundation/pipelines/azure-pipelines.yml)를 지정하세요.
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - aks-foundation/*
+
+pr:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - aks-foundation/*
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - template: variables/common.yml
+
+stages:
+  # 1단계: PR 및 main 푸시 시 Helm 차트 렌더링 및 매니페스트 정적 검증
+  - stage: Validate
+    displayName: "Validate Helm & Manifests"
+    jobs:
+      - job: ValidateConfigs
+        displayName: "Validate dev & prod configs"
+        steps:
+          - template: templates/helm-validate.yml
+            parameters:
+              workingDirectory: $(workingDirectory)
+              certManagerChartVersion: $(certManagerChartVersion)
+              kubePrometheusStackChartVersion: $(kubePrometheusStackChartVersion)
+
+  # 2단계: DEV AKS 클러스터 자동 배포 (main 브랜치 머지 시)
+  - stage: Deploy_Dev
+    displayName: "Deploy to AKS (DEV)"
+    dependsOn: Validate
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - template: variables/dev.yml
+      - group: aks-foundation-dev-secrets
+    jobs:
+      - deployment: DeployDev
+        displayName: "Deploy Foundation Stack to DEV"
+        environment: $(azureDevOpsEnvironment)
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - template: templates/helm-deploy.yml
+                  parameters:
+                    envName: $(envName)
+                    workingDirectory: $(workingDirectory)
+                    azureServiceConnection: $(azureServiceConnection)
+                    aksResourceGroup: $(aksResourceGroup)
+                    aksClusterName: $(aksClusterName)
+                    certManagerChartVersion: $(certManagerChartVersion)
+                    kubePrometheusStackChartVersion: $(kubePrometheusStackChartVersion)
+                    clusterIssuerManifest: $(clusterIssuerManifest)
+
+  # 3단계: PROD AKS 클러스터 배포 (Azure DevOps Environment 승인 게이트 권장)
+  - stage: Deploy_Prod
+    displayName: "Deploy to AKS (PROD)"
+    dependsOn: Deploy_Dev
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - template: variables/prod.yml
+      - group: aks-foundation-prod-secrets
+    jobs:
+      - deployment: DeployProd
+        displayName: "Deploy Foundation Stack to PROD"
+        environment: $(azureDevOpsEnvironment)
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - template: templates/helm-deploy.yml
+                  parameters:
+                    envName: $(envName)
+                    workingDirectory: $(workingDirectory)
+                    azureServiceConnection: $(azureServiceConnection)
+                    aksResourceGroup: $(aksResourceGroup)
+                    aksClusterName: $(aksClusterName)
+                    certManagerChartVersion: $(certManagerChartVersion)
+                    kubePrometheusStackChartVersion: $(kubePrometheusStackChartVersion)
+                    clusterIssuerManifest: $(clusterIssuerManifest)

@@ -1,0 +1,8 @@
+# 로컬 시크릿 및 임시 렌더링 파일 제외
+*.secret.yaml
+*secrets*.yaml
+.env
+.env.*
+rendered/
+tmp/
+.DS_Store

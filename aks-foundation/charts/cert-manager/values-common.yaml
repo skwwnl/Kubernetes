@@ -1,0 +1,30 @@
+# cert-manager 공통 Helm values (AKS)
+# Chart: jetstack/cert-manager
+
+crds:
+  enabled: true
+  keep: true
+
+# AKS Linux 노드풀에 배포
+nodeSelector:
+  kubernetes.io/os: linux
+
+webhook:
+  nodeSelector:
+    kubernetes.io/os: linux
+
+cainjector:
+  nodeSelector:
+    kubernetes.io/os: linux
+
+# Prometheus 메트릭 엔드포인트 노출
+# 참고: ServiceMonitor는 kube-prometheus-stack 설치 이후 manifests/prometheus/에서 별도 적용
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: false
+
+# DNS-01 또는 HTTP-01 챌린지 시 공용 DNS 리졸버 사용 (선택)
+extraArgs:
+  - --dns01-recursive-nameservers-only
+  - --dns01-recursive-nameservers=8.8.8.8:53,1.1.1.1:53

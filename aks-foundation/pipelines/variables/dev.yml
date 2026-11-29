@@ -1,0 +1,9 @@
+# DEV 환경 배포 변수
+# 실제 환경에 맞게 Service Connection, 리소스 그룹, AKS 클러스터 이름을 수정하세요.
+variables:
+  envName: dev
+  azureDevOpsEnvironment: aks-dev
+  azureServiceConnection: sc-azure-aks-dev
+  aksResourceGroup: rg-aks-dev-koreacentral
+  aksClusterName: aks-dev-koreacentral
+  clusterIssuerManifest: manifests/cert-manager/cluster-issuer-staging.yaml

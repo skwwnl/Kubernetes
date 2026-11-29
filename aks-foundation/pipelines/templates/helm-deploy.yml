@@ -1,0 +1,92 @@
+# AKS 대상 cert-manager 및 kube-prometheus-stack 배포 템플릿
+parameters:
+  - name: envName
+    type: string
+  - name: workingDirectory
+    type: string
+  - name: azureServiceConnection
+    type: string
+  - name: aksResourceGroup
+    type: string
+  - name: aksClusterName
+    type: string
+  - name: certManagerChartVersion
+    type: string
+  - name: kubePrometheusStackChartVersion
+    type: string
+  - name: clusterIssuerManifest
+    type: string
+
+steps:
+  - task: HelmInstaller@1
+    displayName: "Install Helm"
+    inputs:
+      helmVersionToInstall: "latest"
+
+  - task: AzureCLI@2
+    displayName: "Deploy cert-manager & kube-prometheus-stack (${{ parameters.envName }})"
+    inputs:
+      azureSubscription: ${{ parameters.azureServiceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -euo pipefail
+        cd "${{ parameters.workingDirectory }}"
+
+        if [ -z "${GRAFANA_ADMIN_PASSWORD:-}" ]; then
+          echo "ERROR: grafanaAdminPassword secret variable is not set in Variable Group."
+          exit 1
+        fi
+
+        echo "==> Fetching AKS credentials (${{ parameters.aksClusterName }})..."
+        az aks get-credentials \
+          --resource-group "${{ parameters.aksResourceGroup }}" \
+          --name "${{ parameters.aksClusterName }}" \
+          --overwrite-existing
+
+        # Entra ID (Azure AD) RBAC 활성화 클러스터 지원
+        if command -v kubelogin >/dev/null 2>&1; then
+          kubelogin convert-kubeconfig -l azurecli
+        fi
+
+        echo "==> Applying namespaces..."
+        kubectl apply -f manifests/namespaces/namespaces.yaml
+
+        echo "==> Adding Helm repositories..."
+        helm repo add jetstack https://charts.jetstack.io --force-update
+        helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update
+        helm repo update
+
+        echo "==> Deploying cert-manager (${{ parameters.envName }})..."
+        helm upgrade --install cert-manager jetstack/cert-manager \
+          --version "${{ parameters.certManagerChartVersion }}" \
+          --namespace cert-manager \
+          -f charts/cert-manager/values-common.yaml \
+          -f "charts/cert-manager/values-${{ parameters.envName }}.yaml" \
+          --wait \
+          --atomic \
+          --timeout 10m
+
+        echo "==> Applying ClusterIssuer (${{ parameters.clusterIssuerManifest }})..."
+        kubectl apply -f "${{ parameters.clusterIssuerManifest }}"
+
+        echo "==> Deploying kube-prometheus-stack (${{ parameters.envName }})..."
+        helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+          --version "${{ parameters.kubePrometheusStackChartVersion }}" \
+          --namespace aks-foundation \
+          -f charts/kube-prometheus-stack/values-common.yaml \
+          -f "charts/kube-prometheus-stack/values-${{ parameters.envName }}.yaml" \
+          --set-string grafana.adminPassword="${GRAFANA_ADMIN_PASSWORD}" \
+          --wait \
+          --atomic \
+          --timeout 10m
+
+        echo "==> Applying custom PrometheusRules & cert-manager ServiceMonitor..."
+        kubectl apply -f manifests/prometheus/prometheus-rules.yaml
+        kubectl apply -f manifests/prometheus/cert-manager-servicemonitor.yaml
+
+        echo "==> Deployment status check..."
+        kubectl get pods -n cert-manager
+        kubectl get pods -n aks-foundation
+    env:
+      GRAFANA_ADMIN_PASSWORD: $(grafanaAdminPassword)

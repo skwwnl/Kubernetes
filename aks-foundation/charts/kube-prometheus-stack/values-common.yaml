@@ -1,0 +1,84 @@
+# kube-prometheus-stack 공통 Helm values (AKS 최적화)
+# Chart: prometheus-community/kube-prometheus-stack
+
+fullnameOverride: aks-foundation
+
+# AKS는 Control Plane을 Azure가 관리하므로 직접 스크래핑할 수 없는 컴포넌트 비활성화
+kubeControllerManager:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+# Kubelet / cAdvisor 메트릭 수집
+kubelet:
+  enabled: true
+  serviceMonitor:
+    https: true
+
+# Prometheus Operator
+prometheusOperator:
+  enabled: true
+  nodeSelector:
+    kubernetes.io/os: linux
+
+# Prometheus 서버 공통 설정
+prometheus:
+  enabled: true
+  prometheusSpec:
+    nodeSelector:
+      kubernetes.io/os: linux
+    # 모든 네임스페이스의 ServiceMonitor / PodMonitor / PrometheusRule 탐색
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    scrapeInterval: 30s
+    evaluationInterval: 30s
+    enableAdminAPI: false
+
+# Alertmanager 공통 설정
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    nodeSelector:
+      kubernetes.io/os: linux
+
+# Grafana 공통 설정
+grafana:
+  enabled: true
+  nodeSelector:
+    kubernetes.io/os: linux
+  # 비밀번호는 Git에 저장하지 않고 Azure DevOps Secret Variable로 주입
+  adminUser: admin
+  defaultDashboardsEnabled: true
+  defaultDashboardsTimezone: Asia/Seoul
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+    datasources:
+      enabled: true
+      defaultDatasourceEnabled: true
+  grafana.ini:
+    server:
+      serve_from_sub_path: false
+    security:
+      disable_gravatar: true
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+
+# Node Exporter (Linux 노드 전용)
+prometheus-node-exporter:
+  enabled: true
+  nodeSelector:
+    kubernetes.io/os: linux
+
+# kube-state-metrics
+kube-state-metrics:
+  enabled: true
+  nodeSelector:
+    kubernetes.io/os: linux

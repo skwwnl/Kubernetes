@@ -1,0 +1,5 @@
+# 공통 파이프라인 변수 (차트 버전 고정으로 재현성 확보)
+variables:
+  workingDirectory: aks-foundation
+  certManagerChartVersion: "v1.16.2"
+  kubePrometheusStackChartVersion: "66.2.1"
